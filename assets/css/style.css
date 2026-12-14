@@ -671,3 +671,10 @@ a.chip:hover{color:#fff;border-color:var(--acc);background:rgba(139,123,255,.16)
 .sc-math .katex{font-size:1em}
 .step-cards-label{font-size:10px;font-family:var(--mono);letter-spacing:.06em;color:var(--muted,#6b7392);margin:12px 0 8px}
 .step-seg{margin:8px 0 12px;max-height:none}
+.coach-alert{background:rgba(240,180,41,.1);border:1px solid rgba(240,180,41,.45);border-radius:11px;
+  padding:13px 16px;margin-bottom:18px;font-size:12.5px;line-height:1.8;color:var(--txt2,#a8afc9)}
+.coach-alert b{color:#f0b429;font-weight:500}
+.coach-alert code{font-family:var(--mono);font-size:11.5px;color:#cfc6ff;background:rgba(139,123,255,.12);
+  border-radius:5px;padding:1px 6px}
+.coach-seg-note{font-size:11.5px;color:var(--muted,#6b7392);text-align:center;padding:14px 10px;
+  background:var(--panel,#101526);border:1px dashed var(--line,#222842);border-radius:8px;line-height:1.6}

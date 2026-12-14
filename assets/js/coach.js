@@ -187,7 +187,14 @@
   function render() {
     const $v = $('#view');
     const list = questions.slice(0, 400);
+    const isFile = isFileProtocol();
     $v.innerHTML = `
+      ${isFile ? `<div class="coach-alert">
+        <b>当前是本地文件（file://）打开，PDF 原页图会被浏览器拦截而全部显示「渲染失败」。</b>
+        请改用本地服务器打开本站：在项目目录运行 <code>python -m http.server 8000</code>，
+        再访问 <code>http://127.0.0.1:8000/#/coach</code>；或直接用线上地址
+        <code>https://he-yikang.github.io/CMC/#/coach</code>。
+      </div>` : ''}
       <div class="coach-head">
         <div>
           <div class="eyebrow">人工智能应用 · 第三篇 · 深度应用</div>
@@ -290,6 +297,7 @@
     if (solShown) paintSegs('#segSolution', q.id, 'solution');
     // 每个已展开步骤画它对应的那一小段解答原页（真实公式，零乱码）
     $$('.step-seg').forEach(host => {
+      if (isFileProtocol()) { host.innerHTML = FILE_SEG_NOTE; return; }
       const no = Number(host.dataset.stepseg);
       const st = chain[no - 1];
       if (!st) return;
@@ -352,9 +360,13 @@
       </a>`).join('')}</div>`;
   }
 
+  const isFileProtocol = () => location.protocol === 'file:';
+  const FILE_SEG_NOTE = '<div class="coach-seg-note">PDF 原页需通过 HTTP 打开才能显示（见页面顶部说明）</div>';
+
   function paintSegs(sel, id, mode) {
     const host = $(sel);
     if (!host) return;
+    if (isFileProtocol()) { host.innerHTML = FILE_SEG_NOTE; return; }
     const segs = window.CMCCoach.getSegs ? window.CMCCoach.getSegs(id, mode) : [];
     if (!segs.length) { host.innerHTML = '<div class="empty">该页在 PDF 中未能定位，请用「在原页看完整」按钮。</div>'; return; }
     if (window.CMCCoach.renderSegs) window.CMCCoach.renderSegs(host, segs);
