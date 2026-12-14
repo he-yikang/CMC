@@ -652,3 +652,20 @@ a.chip:hover{color:#fff;border-color:var(--acc);background:rgba(139,123,255,.16)
 .var-ex{font-size:11.5px;color:var(--txt2,#a8afc9);line-height:1.6;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .var-share{font-family:var(--mono);font-size:10px;color:#35d0a5;margin-top:8px}
+
+/* AI 解题教练 · 原页裁切图与 KaTeX 公式（题目/解答不用抽取文本，杜绝公式错位） */
+.coach-segs{background:#fff;border-radius:10px;padding:10px;margin:10px 0;overflow-x:auto;max-height:520px;overflow-y:auto}
+.coach-segs:empty,.coach-segs[hidden]{display:none}
+.coach-segs .sq-seg{margin:0 0 8px;line-height:0}
+.coach-segs .sq-seg:last-child{margin-bottom:0}
+.coach-segs .sq-canvas{display:block;width:100%;height:auto;border-radius:4px}
+.coach-segs .sq-empty{color:#666;font-size:12px;text-align:center;padding:20px}
+.sess-sol-toggle{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sess-sol-note{font-size:11.5px;color:var(--muted,#6b7392)}
+.step-guide{display:flex;flex-direction:column;gap:5px;margin-bottom:11px}
+.step-guide-tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--kc);text-transform:uppercase}
+.step-guide-text{font-size:12.5px;color:var(--txt2,#a8afc9);line-height:1.7}
+.sc-math{display:block;font-size:11px;color:var(--txt,#e8eaf5);line-height:1.5;margin:6px 0;
+  overflow-x:auto;white-space:nowrap}
+.sc-math .kc-math{margin:0}
+.sc-math .katex{font-size:1em}

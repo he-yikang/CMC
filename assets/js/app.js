@@ -2230,6 +2230,17 @@
       if (q) openQuestion(q, ev.detail.mode === 'solution' ? 'solution' : 'question', true);
     });
   }
+  // AI 解题教练：暴露「原页裁切图 / KaTeX 公式」能力。
+  // 题干与解答一律用 PDF 原页裁切（抽取文本公式会错位），卡片公式走 KaTeX。
+  if (window.CMCCoach) {
+    window.CMCCoach.renderSegs = function (host, segs) { return renderSegs(host, segs, host, undefined); };
+    window.CMCCoach.mathHTML = function (latex, display) { return mathHTML(latex, '', !!display); };
+    window.CMCCoach.getSegs = function (id, mode) {
+      const q = Q[id];
+      if (!q) return [];
+      return (mode === 'solution' ? q.sSegs : q.qSegs) || [];
+    };
+  }
   window.addEventListener('hashchange', route);
   route();
 })();

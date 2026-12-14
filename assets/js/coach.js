@@ -140,6 +140,7 @@
   let chain = [];        // 推理链
   let revealed = 1;      // 已展开步数（默认只露第 1 步，逼迫独立思考）
   let stepCards = [];    // 每步对应卡片
+  let solShown = false;  // 官方解答原页是否已展开（避免重渲染时重置）
 
   function render() {
     const $v = $('#view');
@@ -150,8 +151,9 @@
           <div class="eyebrow">人工智能应用 · 第三篇 · 深度应用</div>
           <h1 class="coach-title">AI 解题教练</h1>
           <p class="coach-sub">选一道真题，教练把官方解答还原成一条推理链。
-            <b>默认只给第一步</b>——先自己想，卡住了再往下展开；每一步都附上解释它的知识卡片，
-            可跳回 PDF 原页核对。学完再用同方法的变式题巩固。</p>
+            <b>默认只给第一步</b>——先自己想，卡住了再往下展开；每一步都附上解释它的知识卡片。
+            <b>题目与解答全部用 PDF 原页裁切图渲染，公式不走抽取文本；卡片公式用 KaTeX 排版。</b>
+            学完再用同方法的变式题巩固。</p>
         </div>
         <div class="coach-badge">逐步展开<br><b>不直接给答案</b></div>
       </div>
@@ -177,7 +179,7 @@
   function start(id) {
     const q = Q[id];
     if (!q) { $('#coachSession').innerHTML = `<div class="empty">找不到题号「${esc(id)}」。格式如 6决.3、1初.1。</div>`; return; }
-    cur = q; chain = buildChain(q); revealed = 1;
+    cur = q; chain = buildChain(q); revealed = 1; solShown = false;
     stepCards = chain.map(st => cardsForStep(q, st));
     renderSession();
   }
@@ -201,8 +203,8 @@
           <span class="chip count">已展开 ${done}/${total}</span>
         </div>
         <div class="sess-question">
-          <div class="sess-q-label">先看题目（题目与解答不同屏，公式以 PDF 原件为准）</div>
-          <div class="sess-q-excerpt">${esc((q.excerpt || q.stem || '').slice(0, 400))}</div>
+          <div class="sess-q-label">先看题目 · PDF 原页裁切（公式原样，不用抽取文本）</div>
+          <div class="coach-segs" id="segQuestion"></div>
           <button class="btn sm ghost" id="sessOpenQ">在原页看完整题目（PDF）↗</button>
         </div>
       </section>
@@ -222,6 +224,18 @@
         </div>
       </section>
 
+      <section class="card session-card" id="sessSolutionCard">
+        <div class="card-head"><h2>官方解答 · 原页裁切</h2>
+          <span class="hint">与题目不同屏 · 想好了再展开 · 公式以 PDF 原件为准</span></div>
+        <div class="sess-sol-toggle">
+          ${solShown
+            ? `<button class="btn ghost" id="sessHideSol">收起官方解答</button>`
+            : `<button class="btn primary" id="sessShowSol">显示官方解答原页 ↓</button>
+               <span class="sess-sol-note">展开后推理链会同步全部步骤</span>`}
+        </div>
+        <div class="coach-segs" id="segSolution" ${solShown ? '' : 'hidden'}></div>
+      </section>
+
       <section class="card session-card">
         <div class="card-head"><h2>变式巩固</h2>
           <span class="hint">与本题共用至少 2 张知识卡片的不同真题</span></div>
@@ -229,7 +243,19 @@
       </section>
     `;
 
+    // 题目：一律用 PDF 原页裁切图渲染（抽取文本公式会错位，不显示）
+    paintSegs('#segQuestion', q.id, 'question');
+    if (solShown) paintSegs('#segSolution', q.id, 'solution');
     $('#sessOpenQ').addEventListener('click', () => openAt(q, 'question'));
+
+    const showSol = $('#sessShowSol');
+    if (showSol) showSol.addEventListener('click', () => {
+      solShown = true; revealed = chain.length;
+      renderSession();
+      $('#sessSolutionCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    const hideSol = $('#sessHideSol');
+    if (hideSol) hideSol.addEventListener('click', () => { solShown = false; renderSession(); });
     $$('.step-open-pdf').forEach(b => b.addEventListener('click', () => openAt(q, 'solution')));
     const nb = $('#nextStep');
     if (nb) nb.addEventListener('click', () => { revealed++; renderSession(); scrollToChain(); });
@@ -250,16 +276,18 @@
         ${open ? '' : '<span class="step-lock">点击展开</span>'}
       </div>
       ${open ? `<div class="step-body">
-        ${st.mark ? `<div class="step-mark">${esc(st.mark)}</div>` : ''}
-        <div class="step-text">${esc(st.text)}</div>
+        <div class="step-guide">
+          <span class="step-guide-tag">这一步在做什么</span>
+          <span class="step-guide-text">${esc(st.mark || '')}${esc(st.kindText)}：${esc(st.kindText === '设定' ? '引入变量或记号' : st.kindText === '依据' ? '调用已知条件或定理' : st.kindText === '结论' ? '得到阶段性结果' : st.kindText === '分支' ? '分情况讨论' : '继续推演计算')}。完整式子见下方官方解答原页。</span>
+        </div>
         ${cs.length ? `<div class="step-cards">${cs.map(c => `
           <a class="step-card" href="#/card/${c.id}" style="--kc:${c.typeColor || '#8b7bff'}">
             <span class="sc-type">${esc(c.typeShort || '卡')}</span>
             <span class="sc-title">${esc(c.title)}</span>
+            ${c.latex ? `<span class="sc-math">${(window.CMCCoach && window.CMCCoach.mathHTML) ? window.CMCCoach.mathHTML(c.latex) : `<code>${esc(c.latex)}</code>`}</span>` : ''}
             <span class="sc-body">${esc((c.body || c.cond || c.tip || '').slice(0, 80))}</span>
           </a>`).join('')}</div>` : ''}
-        <button class="btn sm ghost step-open-pdf">看这一步的原页 ↗</button>
-      </div>` : `<div class="step-locked-hint">先独立思考；展开后显示推理与知识卡片</div>`}
+      </div>` : `<div class="step-locked-hint">先独立思考；展开后显示这一步用到的知识卡片</div>`}
     </div>`;
   }
 
@@ -268,10 +296,17 @@
     if (!vs.length) return '<div class="empty">没有找到共用 2 张以上卡片的变式题。</div>';
     return `<div class="var-grid">${vs.map(v => `
       <a class="var-item" href="#/paper/${pad2(v.x.paperId)}?q=${encodeURIComponent(v.x.id)}">
-        <div class="var-id">${esc(v.x.id)} · ${v.x.year}</div>
-        <div class="var-ex">${esc((v.x.excerpt || v.x.stem || '').slice(0, 70))}</div>
-        <div class="var-share">共用 ${v.shared} 张卡片</div>
+        <div class="var-id">${esc(v.x.id)} · ${v.x.year} · ${esc(v.x.stage || '')}</div>
+        <div class="var-share">共用 ${v.shared} 张卡片 · 点开看原页</div>
       </a>`).join('')}</div>`;
+  }
+
+  function paintSegs(sel, id, mode) {
+    const host = $(sel);
+    if (!host) return;
+    const segs = window.CMCCoach.getSegs ? window.CMCCoach.getSegs(id, mode) : [];
+    if (!segs.length) { host.innerHTML = '<div class="empty">该页在 PDF 中未能定位，请用「在原页看完整」按钮。</div>'; return; }
+    if (window.CMCCoach.renderSegs) window.CMCCoach.renderSegs(host, segs);
   }
 
   function openAt(q, mode) {
