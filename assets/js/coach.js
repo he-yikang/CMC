@@ -49,14 +49,17 @@
   function buildChain(q) {
     const sol = (q.solution || '').replace(/\r/g, '');
     if (!sol.trim()) return [];
+    const totalLines = sol.split('\n').length || 1;
     // 先按小问 (1)(2) 分块，避免跨小问混步骤
     const blocks = sol.split(/(?=\([\d一二三四五六]\))/).filter(s => s.trim());
     const steps = [];
     let global = 0;
+    let lineCursor = 0;   // 当前已消耗的行数，用于把步骤映射回 PDF 原页 y 坐标
     blocks.forEach((blk, bi) => {
       const isSub = /^\([\d一二三四五六]\)/.test(blk);
       const head = isSub ? blk.match(/^\([^)]*\)/)[0] : '';
       let body = isSub ? blk.slice(head.length) : blk;
+      if (head) { lineCursor += (head.match(/\n/g) || []).length + (head.trim() ? 1 : 0); }
       // 按推理标记切：在标记前插分隔符（标记出现在段首或换行后）
       // 长的标记必须排在前面，否则「因」会抢在「因此/因为」之前匹配，把词拆碎。
       const seps = STEP_MARKS.slice()
@@ -78,6 +81,10 @@
         const content = mark ? p.slice(mark.length).trim() : p;
         if (!content || content.length < 2) return;
         const info = stepKind(p);
+        const lineStart = Math.min(lineCursor, totalLines - 1);
+        const nLines = Math.max(1, (p.match(/\n/g) || []).length + 1);
+        lineCursor += nLines;
+        const lineEnd = Math.min(lineCursor, totalLines);
         steps.push({
           no: ++global,
           sub: head || '',
@@ -85,11 +92,46 @@
           kind: info.k,
           kindText: info.t,
           text: content,
-          raw: p
+          raw: p,
+          lineStart, lineEnd, totalLines
         });
       });
     });
     return steps;
+  }
+
+  /* 把某一步的行号范围映射到 PDF 原页片段 [[页, y0, y1]]。
+     解答可能跨多页（sSegs 多段），按行号比例在总的 y 跨度上定位，再落到具体段。 */
+  function stepSegs(q, st) {
+    const segs = (window.CMCCoach && window.CMCCoach.getSegs)
+      ? window.CMCCoach.getSegs(q.id, 'solution') : (q.sSegs || []);
+    if (!segs.length || !st || !st.totalLines) return [];
+    const r0 = st.lineStart / st.totalLines;
+    const r1 = st.lineEnd / st.totalLines;
+    // 每段按页数权重分摊「行比例」：把多段拼成一条连续的 y 轴
+    const weighted = segs.map(s => ({ s, h: Math.max(1, s[2] - s[1]) }));
+    const totalH = weighted.reduce((a, x) => a + x.h, 0);
+    const locate = r => {
+      let acc = 0;
+      for (const x of weighted) {
+        const segR = x.h / totalH;
+        if (r <= acc + segR || x === weighted[weighted.length - 1]) {
+          const local = Math.max(0, Math.min(1, (r - acc) / segR));
+          return [x.s[0], x.s[1] + local * x.h, x.s[1] + local * x.h];
+        }
+        acc += segR;
+      }
+      return null;
+    };
+    const a = locate(Math.max(0, Math.min(1, r0)));
+    const b = locate(Math.max(0, Math.min(1, r1)));
+    const out = [];
+    if (a && b) {
+      if (a[0] === b[0]) out.push([a[0], Math.min(a[1], b[1]), Math.max(a[2], b[2])]);
+      else { out.push([a[0], a[1], a[2]]); out.push([b[0], b[1], b[2]]); }
+    }
+    // 保证最小可视高度，避免一步只切到几像素
+    return out.map(s => [s[0], s[1], Math.max(s[2], s[1] + 14)]);
   }
 
   /* ---------------- 关联层：每一步挂最相关的知识卡片 ---------------- */
@@ -230,8 +272,8 @@
         <div class="sess-sol-toggle">
           ${solShown
             ? `<button class="btn ghost" id="sessHideSol">收起官方解答</button>`
-            : `<button class="btn primary" id="sessShowSol">显示官方解答原页 ↓</button>
-               <span class="sess-sol-note">展开后推理链会同步全部步骤</span>`}
+            : `<button class="btn primary" id="sessShowSol">看完整解答原页（一次看全）↓</button>
+               <span class="sess-sol-note">推理链下方每步已给出对应的原页片段</span>`}
         </div>
         <div class="coach-segs" id="segSolution" ${solShown ? '' : 'hidden'}></div>
       </section>
@@ -246,11 +288,20 @@
     // 题目：一律用 PDF 原页裁切图渲染（抽取文本公式会错位，不显示）
     paintSegs('#segQuestion', q.id, 'question');
     if (solShown) paintSegs('#segSolution', q.id, 'solution');
+    // 每个已展开步骤画它对应的那一小段解答原页（真实公式，零乱码）
+    $$('.step-seg').forEach(host => {
+      const no = Number(host.dataset.stepseg);
+      const st = chain[no - 1];
+      if (!st) return;
+      const segs = stepSegs(q, st);
+      if (segs.length && window.CMCCoach.renderSegs) window.CMCCoach.renderSegs(host, segs);
+      else host.innerHTML = '<div class="sq-empty">此步原页定位失败</div>';
+    });
     $('#sessOpenQ').addEventListener('click', () => openAt(q, 'question'));
 
     const showSol = $('#sessShowSol');
     if (showSol) showSol.addEventListener('click', () => {
-      solShown = true; revealed = chain.length;
+      solShown = true;
       renderSession();
       $('#sessSolutionCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -277,17 +328,17 @@
       </div>
       ${open ? `<div class="step-body">
         <div class="step-guide">
-          <span class="step-guide-tag">这一步在做什么</span>
-          <span class="step-guide-text">${esc(st.mark || '')}${esc(st.kindText)}：${esc(st.kindText === '设定' ? '引入变量或记号' : st.kindText === '依据' ? '调用已知条件或定理' : st.kindText === '结论' ? '得到阶段性结果' : st.kindText === '分支' ? '分情况讨论' : '继续推演计算')}。完整式子见下方官方解答原页。</span>
+          <span class="step-guide-tag">这一步 · PDF 原页</span>
         </div>
-        ${cs.length ? `<div class="step-cards">${cs.map(c => `
+        <div class="coach-segs step-seg" data-stepseg="${st.no}"></div>
+        ${cs.length ? `<div class="step-cards-label">这一步用到的知识卡片（公式由 KaTeX 排版）</div><div class="step-cards">${cs.map(c => `
           <a class="step-card" href="#/card/${c.id}" style="--kc:${c.typeColor || '#8b7bff'}">
             <span class="sc-type">${esc(c.typeShort || '卡')}</span>
             <span class="sc-title">${esc(c.title)}</span>
             ${c.latex ? `<span class="sc-math">${(window.CMCCoach && window.CMCCoach.mathHTML) ? window.CMCCoach.mathHTML(c.latex) : `<code>${esc(c.latex)}</code>`}</span>` : ''}
             <span class="sc-body">${esc((c.body || c.cond || c.tip || '').slice(0, 80))}</span>
           </a>`).join('')}</div>` : ''}
-      </div>` : `<div class="step-locked-hint">先独立思考；展开后显示这一步用到的知识卡片</div>`}
+      </div>` : `<div class="step-locked-hint">先独立思考；展开后显示这一步的原页内容与知识卡片</div>`}
     </div>`;
   }
 

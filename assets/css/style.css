@@ -669,3 +669,5 @@ a.chip:hover{color:#fff;border-color:var(--acc);background:rgba(139,123,255,.16)
   overflow-x:auto;white-space:nowrap}
 .sc-math .kc-math{margin:0}
 .sc-math .katex{font-size:1em}
+.step-cards-label{font-size:10px;font-family:var(--mono);letter-spacing:.06em;color:var(--muted,#6b7392);margin:12px 0 8px}
+.step-seg{margin:8px 0 12px;max-height:none}
