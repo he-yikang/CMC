@@ -2188,6 +2188,7 @@
     else if (parts[0] === 'card') viewCard(parts[1]);
     else if (parts[0] === 'stats') viewStats();
     else if (parts[0] === 'syllabus') viewSyllabus();
+    else if (parts[0] === 'coach') { if (window.CMCCoach) { window.CMCCoach.render(); crumb([{ t: 'AI 解题教练' }]); } else viewHome(); }
     else if (parts[0] === 'search') viewSearch(params);
     else viewHome();
   }
@@ -2222,6 +2223,13 @@
   $('#sfQuestions').textContent = meta.questionCount;
   $('#sfPoints').textContent = meta.officialPointCount;
   initDrawer();
+  // AI 解题教练：把它的「看原页」请求转给站点既有的单题抽屉（题目/解答不同屏）
+  if (window.CMCCoach && window.CMCCoach.onOpenQuestion) {
+    window.CMCCoach.onOpenQuestion(function (ev) {
+      const q = window.CMCCoach.getQuestion(ev.detail.id);
+      if (q) openQuestion(q, ev.detail.mode === 'solution' ? 'solution' : 'question', true);
+    });
+  }
   window.addEventListener('hashchange', route);
   route();
 })();
